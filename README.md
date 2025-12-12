@@ -51,3 +51,16 @@ cd output
 docker-compose up -d
 
 ```
+
+### Test Proxy with PC
+
+## ip pc
+```bash
+curl http://ipinfo.io/ip
+```
+
+## test with proxy
+
+```bash 
+curl -x http://user:password@IPv4:port (http://ipinfo.io/ip)
+```
