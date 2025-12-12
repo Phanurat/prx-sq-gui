@@ -1,59 +1,59 @@
 #!/bin/bash
 
-# ตรวจสอบ argument
+# ใช้งาน: ./generate-all.sh <จำนวน_proxy> <SQUID_USER> <SQUID_PASSWORD>
+# ตัวอย่าง: ./generate-all.sh 1000 phanurat 1234
+
+# ===== ตรวจสอบ argument =====
 if [ "$#" -ne 3 ]; then
-  echo "Usage: ./generate.sh <จำนวน_proxy> <SQUID_USER> <SQUID_PASSWORD>"
+  echo "Usage: ./generate-all.sh <จำนวน_proxy> <SQUID_USER> <SQUID_PASSWORD>"
   exit 1
 fi
 
-TOTAL_PROXIES=$1
+TOTAL=$1
 USER=$2
-PASSWORD=$3
+PASS=$3
 
-# ตรวจสอบจำนวน proxy ต้องเป็นหลัก 100
-if (( TOTAL_PROXIES % 100 != 0 || TOTAL_PROXIES <= 0 )); then
-  echo "Error: จำนวน proxy ต้องเป็นหลัก 100 และมากกว่า 0"
+if (( TOTAL % 100 != 0 || TOTAL <= 0 )); then
+  echo "Error: จำนวน proxy ต้องเป็นหลัก 100 เช่น 100, 200, 300 ..."
   exit 1
 fi
 
-INSTANCES=$(( TOTAL_PROXIES / 100 ))
+INSTANCES=$(( TOTAL / 100 ))
 START_PORT=15000
 
 mkdir -p output
 
-# สร้าง docker-compose.yml
-cat > output/docker-compose.yml <<EOL
-version: '3'
-services:
-EOL
+# ===== docker-compose.yml =====
+echo "version: '3'" > output/docker-compose.yml
+echo "" >> output/docker-compose.yml
+echo "services:" >> output/docker-compose.yml
 
 for (( i=1; i<=INSTANCES; i++ )); do
-  END_PORT=$(( START_PORT + 99 ))
+    END_PORT=$(( START_PORT + 100 ))
 
-  cat >> output/docker-compose.yml <<EOL
+    cat >> output/docker-compose.yml <<EOL
   squid$i:
-    build:
-      context: ./output
+    build: .
     container_name: squid$i
     env_file: instance$i.env
     ports:
-      - "$START_PORT-$END_PORT:$START_PORT-$END_PORT"
+      - "$START_PORT-$((END_PORT-1)):$START_PORT-$((END_PORT-1))"
 
 EOL
 
-  # สร้าง .env
-  cat > output/instance$i.env <<EOL
+    # ===== instanceX.env =====
+    cat > output/instance$i.env <<EOL
 SQUID_USER=$USER
-SQUID_PASSWORD=$PASSWORD
+SQUID_PASSWORD=$PASS
 START_PORT=$START_PORT
-END_PORT=$END_PORT
+END_PORT=$((END_PORT-1))
 EOL
 
-  START_PORT=$(( END_PORT + 1 ))
+    START_PORT=$END_PORT
 done
 
-# Dockerfile
-cat > output/Dockerfile <<'EOL'
+# ===== Dockerfile =====
+cat > output/Dockerfile <<EOL
 FROM ubuntu:22.04
 
 RUN apt-get update && \
@@ -64,26 +64,26 @@ COPY squid.conf /etc/squid/squid.conf
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
+EXPOSE 15000-$((15000+TOTAL-1))
+
 ENTRYPOINT ["/entrypoint.sh"]
 EOL
 
-# entrypoint.sh
+# ===== entrypoint.sh =====
 cat > output/entrypoint.sh <<'EOL'
 #!/bin/bash
 set -e
 
+# Create password file
 htpasswd -cb /etc/squid/passwd "$SQUID_USER" "$SQUID_PASSWORD"
 chown proxy:proxy /etc/squid/passwd
 
-# เตรียม cache ให้รองรับ overlayFS (สำหรับ VPS)
-mkdir -p /var/spool/squid
-chown -R proxy:proxy /var/spool/squid
-
+# Build squid.conf dynamically
 rm -f /etc/squid/squid.conf
 touch /etc/squid/squid.conf
 
 for PORT in $(seq $START_PORT $END_PORT); do
-    echo "http_port 0.0.0.0:$PORT" >> /etc/squid/squid.conf
+  echo "http_port 0.0.0.0:$PORT" >> /etc/squid/squid.conf
 done
 
 cat >> /etc/squid/squid.conf <<EOL2
@@ -95,18 +95,23 @@ acl authenticated proxy_auth REQUIRED
 http_access allow authenticated
 http_access deny all
 
+# ปิด cache_dir ufs เพราะทำงานไม่ได้บน VPS/overlayFS
+cache_dir null /tmp
+
 cache_log /var/log/squid/cache.log
-cache_dir ufs /var/spool/squid 100 16 256
 EOL2
 
-squid -z
 rm -f /run/squid.pid
 exec squid -N -d 1
 EOL
 
 chmod +x output/entrypoint.sh
 
-# squid.conf template
-echo "# squid.conf template" > output/squid.conf
+# ===== squid.conf =====
+cat > output/squid.conf <<EOL
+# squid.conf template - ports will be generated dynamically
+# cache_dir null ทำให้รองรับ Docker บน VPS แน่นอน
+EOL
 
-echo "สร้างไฟล์ทั้งหมดเรียบร้อยในโฟลเดอร์ output"
+echo "🎉 สร้างทุกไฟล์เสร็จเรียบร้อย! ไปที่ output/ แล้วรัน:"
+echo "cd output && docker compose up -d"
