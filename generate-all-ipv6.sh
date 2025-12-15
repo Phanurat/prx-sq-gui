@@ -108,14 +108,11 @@ acl authenticated proxy_auth REQUIRED
 http_access allow authenticated
 http_access deny all
 
-# บังคับให้ออก IPv6
-dns_v4_first off
-tcp_outgoing_address ::/0
-
-# ปิด cache_dir (เหมาะกับ Docker / VPS)
+# ปิด cache (เหมาะกับ Docker / VPS)
 cache_dir null /tmp
 
 cache_log /var/log/squid/cache.log
+access_log stdio:/var/log/squid/access.log
 EOL2
 
 rm -f /run/squid.pid
@@ -131,5 +128,5 @@ cat > output/squid.conf <<EOL
 EOL
 
 echo "🎉 สร้างไฟล์ IPv6-ready เรียบร้อย!"
-echo "ก่อนรัน ต้องเปิด IPv6 ใน Docker host ก่อน"
-echo "จากนั้น: cd output && docker compose up -d"
+echo "📌 ต้องเปิด IPv6 บน Docker host ก่อน"
+echo "▶ จากนั้นรัน: cd output && docker compose up -d"
