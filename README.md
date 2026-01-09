@@ -44,6 +44,12 @@ chmod +x generate.sh
 ./generate.sh 1500 exampleUser xamplePassword
 ```
 
+## OR ALL IPv6
+```bash
+chmod +x generate-all-ipv6.sh
+./generate-all-ipv6.sh <value_proxy> <SQUID_USER> <SQUID_PASSWORD>
+```
+
 ### Deploy Docker
 
 ```bash
